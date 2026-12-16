@@ -29,9 +29,31 @@ export interface CreateUrlRequest {
 
 const SHORT_BASE_URL =
   process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+const STORAGE_KEY = 'shorty_my_urls';
 
 export function getShortRedirectUrl(shortCode: string): string {
   return `${SHORT_BASE_URL}/${shortCode}`;
+}
+
+export function loadSavedUrls(): UrlItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSavedUrls(items: UrlItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export async function listUrls(): Promise<UrlItem[]> {
@@ -57,7 +79,14 @@ export async function createUrl(data: CreateUrlRequest): Promise<UrlItem> {
     throw new Error(json.error || 'Failed to create short URL');
   }
 
-  return json.data;
+  const created = json.data;
+  return {
+    ...created,
+    isActive:
+      typeof created.isActive === 'boolean'
+        ? created.isActive
+        : !created.expiresAt || new Date() <= new Date(created.expiresAt),
+  };
 }
 
 export async function getStats(

@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Search } from 'lucide-react';
-import { createUrl, listUrls, UrlItem } from '@/lib/api';
+import {
+  createUrl,
+  getStats,
+  loadSavedUrls,
+  saveSavedUrls,
+  UrlItem,
+} from '@/lib/api';
 import { CreateForm, EmptyState, UrlCard } from '@/components/urls/urls';
 
 export default function DashboardPage() {
@@ -15,8 +21,34 @@ export default function DashboardPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const items = await listUrls();
-      setUrls(items);
+      const saved = loadSavedUrls();
+      if (saved.length === 0) {
+        setUrls([]);
+        return;
+      }
+
+      // Refresh live click counts and active status only for this browser's saved links
+      const refreshed = await Promise.all(
+        saved.map(async (item) => {
+          const res = await getStats(item.shortCode);
+          if (res.data) {
+            return {
+              ...item,
+              clickCount: res.data.clickCount,
+              isActive: res.data.isActive,
+              expiresAt: res.data.expiresAt,
+            };
+          }
+          if (res.status === 404 || res.status === 410) {
+            return null;
+          }
+          return item;
+        })
+      );
+
+      const activeItems = refreshed.filter((item): item is UrlItem => item !== null);
+      saveSavedUrls(activeItems);
+      setUrls(activeItems);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load URLs');
     } finally {
@@ -34,12 +66,20 @@ export default function DashboardPage() {
     expiresAt?: string
   ) => {
     const created = await createUrl({ originalUrl, customAlias, expiresAt });
-    setUrls((prev) => [created, ...prev.filter((u) => u.shortCode !== created.shortCode)]);
+    setUrls((prev) => {
+      const next = [created, ...prev.filter((u) => u.shortCode !== created.shortCode)];
+      saveSavedUrls(next);
+      return next;
+    });
     return created;
   };
 
   const handleDeleted = (shortCode: string) => {
-    setUrls((prev) => prev.filter((u) => u.shortCode !== shortCode));
+    setUrls((prev) => {
+      const next = prev.filter((u) => u.shortCode !== shortCode);
+      saveSavedUrls(next);
+      return next;
+    });
   };
 
   const filtered = urls.filter((u) => {

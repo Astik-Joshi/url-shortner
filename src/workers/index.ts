@@ -121,24 +121,28 @@ const processStream = async () => {
   isProcessing = true;
 
   try {
-    // Read from Redis Stream
+    // Read from Redis Stream (entries are deleted via XDEL after processing)
     const events = await redis.xread(
-      'STREAMS',
-      2000,
       'COUNT', BATCH_SIZE,
-      'STREAM', 'url-shortner:clicks',
-      '>', // start from latest
+      'STREAMS', 'url-shortner:clicks',
+      '0-0',
     ) as any;
 
     if (events && events[0] && events[0][1]) {
-      const rawEvents = events![0]![1] as Array<[string, any[]]>;
-      const processedEvents = rawEvents.map(([eventId, data]) => ({
-        shortCode: data[0],
-        timestamp: parseInt(data[1] as string, 10) || Date.now(),
-        referrer: data[2] as string,
-        userAgent: data[3] as string,
-        ip: data[4] as string,
-      }));
+      const rawEvents = events![0]![1] as Array<[string, string[]]>;
+      const processedEvents = rawEvents.map(([_eventId, fields]) => {
+        const record: Record<string, string> = {};
+        for (let i = 0; i < fields.length; i += 2) {
+          record[fields[i]] = fields[i + 1] ?? '';
+        }
+        return {
+          shortCode: record.shortCode || '',
+          timestamp: parseInt(record.timestamp || '', 10) || Date.now(),
+          referrer: record.referrer || '',
+          userAgent: record.userAgent || '',
+          ip: record.ip || '',
+        };
+      });
 
       await processBatch(processedEvents);
 
