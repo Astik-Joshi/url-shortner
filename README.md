@@ -125,7 +125,7 @@ Assuming **100M new URLs/month** (~38 writes/sec) and a **100:1 read-to-write ra
    PORT=3000
    MONGODB_URI=mongodb://localhost:27017/url-shortner
    REDIS_URL=redis://localhost:6379
-   JWT_SECRET=url-shortner-dev-secret
+   JWT_SECRET=<your-jwt-secret>
    CORS_ORIGIN=http://localhost:3001,http://localhost:3000
    ```
 2. **Start Redis** (and MongoDB if not running locally):
