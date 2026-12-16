@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.next/
+.env
+.env.local
+*.log
+*-out*.txt
+*test-out*.txt
+C*tsconfig.json
+hook.cache.json
+url-shortner-frontend/node_modules/
+url-shortner-frontend/.next/
+url-shortner-frontend/tsconfig.tsbuildinfo

@@ -1,0 +1,134 @@
+version: '3.8'
+
+services:
+  # MongoDB database
+  mongo:
+    image: mongo:7.0
+    container_name: url-shortner-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INIT_DB: url-shortner
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.runCommand('ping').code", "---quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # Redis cache
+  redis:
+    image: redis:7-alpine
+    container_name: url-shortner-redis
+    restart: unless-stopped
+    command: ["--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # Application instance 1
+  app-1:
+    build: .
+    container_name: url-shortner-app-1
+    restart: unless-stopped
+    depends_on:
+      - mongo
+      - redis
+    environment:
+      - NODE_ENV=production
+    ports:
+      - "3001:3000"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      replicas: 1
+
+  # Application instance 2
+  app-2:
+    build: .
+    container_name: url-shortner-app-2
+    restart: unless-stopped
+    depends_on:
+      - mongo
+      - redis
+    environment:
+      - NODE_ENV=production
+    ports:
+      - "3002:3000"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      replicas: 1
+
+  # Application instance 3
+  app-3:
+    build: .
+    container_name: url-shortner-app-3
+    restart: unless-stopped
+    depends_on:
+      - mongo
+      - redis
+    environment:
+      - NODE_ENV=production
+    ports:
+      - "3003:3000"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      replicas: 1
+
+  # Worker for async click analytics
+  worker:
+    build: .
+    container_name: url-shortner-worker
+    restart: unless-stopped
+    depends_on:
+      - mongo
+      - redis
+    environment:
+      - NODE_ENV=production
+    command: ["node", "dist/workers/index.js"]
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      replicas: 1
+
+volumes:
+  mongo-data:
+  redis-data:
+
+networks:
+  app-network:
+    driver: bridge
