@@ -27,12 +27,17 @@ export interface CreateUrlRequest {
   expiresAt?: string;
 }
 
-const SHORT_BASE_URL =
-  process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+const SHORT_BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || '';
 const STORAGE_KEY = 'shorty_my_urls';
 
 export function getShortRedirectUrl(shortCode: string): string {
-  return `${SHORT_BASE_URL}/${shortCode}`;
+  if (SHORT_BASE_URL) {
+    return `${SHORT_BASE_URL}/${shortCode}`;
+  }
+  if (typeof window !== 'undefined') {
+    return `${window.location.origin}/${shortCode}`;
+  }
+  return `/${shortCode}`;
 }
 
 export function loadSavedUrls(): UrlItem[] {
