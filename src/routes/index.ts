@@ -12,24 +12,30 @@ import {
   createUrlRateLimiter,
   redirectRateLimiter,
 } from '../middleware/rate-limit.middleware';
+import {
+  authenticate,
+  optionalAuth,
+  requireAuth,
+} from '../middleware/auth.middleware';
 
 const router = Router();
 
 // NOTE: this router is mounted at /api/v1 in app.ts, so paths are relative
-// GET /urls - list recent short URLs (rate limited)
-router.get('/urls', apiRateLimiter, listUrls);
 
-// POST /urls - create a short URL (rate limited)
-router.post('/urls', createUrlRateLimiter, createUrl);
+// GET /urls - list recent short URLs (rate limited, optional auth)
+router.get('/urls', apiRateLimiter, authenticate, listUrls);
 
-// GET /urls/:shortCode/stats - click analytics (rate limited)
-router.get('/urls/:shortCode/stats', apiRateLimiter, getStats);
+// POST /urls - create a short URL (rate limited, optional auth)
+router.post('/urls', createUrlRateLimiter, authenticate, createUrl);
 
-// DELETE /urls/:shortCode - delete a URL (rate limited)
-router.delete('/urls/:shortCode', apiRateLimiter, deleteUrl);
+// GET /urls/:shortCode/stats - click analytics (rate limited, optional auth)
+router.get('/urls/:shortCode/stats', apiRateLimiter, authenticate, getStats);
 
-// GET /:shortCode - redirect to original URL (rate limited)
+// DELETE /urls/:shortCode - delete a URL (rate limited, optional auth)
+router.delete('/urls/:shortCode', apiRateLimiter, authenticate, deleteUrl);
+
+// GET /:shortCode - redirect to original URL (rate limited, optional auth)
 // Must be registered last so it doesn't shadow /urls/* routes
-router.get('/:shortCode', redirectRateLimiter, resolveShortUrl);
+router.get('/:shortCode', redirectRateLimiter, authenticate, resolveShortUrl);
 
 export default router;

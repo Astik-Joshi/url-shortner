@@ -1,19 +1,21 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import User from '../models/User';
 
 // Extend Request type to include user property
 declare global {
   namespace Express {
     interface User {
-      id?: string;
+      id: string;
       email?: string;
     }
-    // Make user optional on Request
     interface Request {
       user?: User | null;
     }
   }
 }
+
+const JWT_SECRET = process.env.JWT_SECRET || 'url-shortner-dev-secret';
 
 export const authenticate = (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -34,12 +36,18 @@ export const authenticate = (req: Request, res: Response, next: NextFunction) =>
     }
 
     // Verify JWT token
-    const payload = jwt.verify(token, process.env.JWT_SECRET || 'url-shortner-dev-secret');
+    const payload = jwt.verify(token, JWT_SECRET) as { userId?: string; id?: string; email?: string };
+
+    // Attach user to request — prefer userId, fall back to id
+    const userId = payload.userId || payload.id || undefined;
 
     // Attach user to request
-    req.user = (payload as any).userId
-      ? { id: (payload as any).userId as string }
-      : { id: (payload as any).id as string };
+    req.user = userId
+      ? {
+          id: String(userId),
+          email: payload.email,
+        }
+      : null;
 
     next();
   } catch (error: any) {
@@ -49,7 +57,6 @@ export const authenticate = (req: Request, res: Response, next: NextFunction) =>
   }
 };
 
-// Optional: stricter auth middleware for user-specific routes
 export const optionalAuth = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const authHeader = req.headers.authorization;
@@ -65,12 +72,12 @@ export const optionalAuth = async (req: Request, res: Response, next: NextFuncti
       return next();
     }
 
-    const payload = jwt.verify(token, process.env.JWT_SECRET || 'url-shortner-dev-secret');
+    const payload = jwt.verify(token, JWT_SECRET) as { userId: string; email?: string };
 
     // Attach full user info
     req.user = {
-      id: (payload as any).userId as string,
-      email: (payload as any).email as string,
+      id: payload.userId,
+      email: payload.email,
     };
 
     next();
@@ -78,4 +85,22 @@ export const optionalAuth = async (req: Request, res: Response, next: NextFuncti
     req.user = null;
     next();
   }
+};
+
+// Middleware to require authentication for specific routes
+export const requireAuth = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.user || !req.user.id) {
+    res.status(401).json({
+      success: false,
+      error: 'Authentication required',
+      statusCode: 401,
+    });
+    return;
+  }
+  next();
+};
+
+// Middleware to require optional authentication (route works with or without auth)
+export const optionalAuthMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  optionalAuth(req, res, next);
 };

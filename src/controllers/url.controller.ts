@@ -12,6 +12,7 @@ import {
 } from '../services/redis.service';
 import { env } from '../config/env';
 import logger from '../lib/logger';
+import { createUrlSchema, type CreateUrlInput } from '../validations/url.validation';
 
 const CACHE_URL_PREFIX = 'url-shortner:url:';
 const NEGATIVE_TTL_SECONDS = 300;
@@ -36,7 +37,19 @@ const isShortCodeDuplicateError = (error: unknown): boolean => {
 
 export const createUrl = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { originalUrl, customAlias, expiresAt } = req.body;
+    // Validate request body using Zod
+    const result = createUrlSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        success: false,
+        error: result.error.issues.map((issue) => issue.message).join(', '),
+        statusCode: 400,
+      });
+      return;
+    }
+
+    const { originalUrl, customAlias, expiresAt } = result.data;
 
     if (!originalUrl) {
       res.status(400).json({
@@ -69,8 +82,6 @@ export const createUrl = async (req: Request, res: Response, next: NextFunction)
     }
 
     // Reject self-referencing URLs (cannot short to own domain)
-    // Use req.hostname (Express parses the Host header safely - it strips the
-    // port and never throws, unlike `new URL(req.headers.host)`)
     const reqHost = (req.hostname || '').toLowerCase();
     const urlHost = new URL(originalUrl).hostname;
     if (reqHost && reqHost === urlHost) {
@@ -178,6 +189,15 @@ export const createUrl = async (req: Request, res: Response, next: NextFunction)
     while (true) {
       try {
         await urlDoc.save();
+
+        // Clear any negative cache key for this shortCode since URL now exists
+        try {
+          const redisClient = getRedis();
+          await redisClient.del(`url-shortner:negative:${shortCode}`);
+        } catch {
+          // Non-fatal
+        }
+
         break;
       } catch (error) {
         if (
@@ -195,7 +215,7 @@ export const createUrl = async (req: Request, res: Response, next: NextFunction)
       }
     }
 
-    res.status(201).json({
+    res.json({
       success: true,
       data: {
         id: urlDoc._id,
@@ -397,6 +417,39 @@ export const getStats = async (req: Request, res: Response, next: NextFunction):
       return;
     }
 
+    // Check user ownership.
+    // Known limitation: anonymous URLs (userId === null) are accessible to anyone who knows the shortCode.
+    const requestUserId = (req as any).user?.id;
+    if (urlDoc.userId && urlDoc.userId !== requestUserId) {
+      res.status(403).json({
+        success: false,
+        error: 'Not authorized to access this URL',
+        statusCode: 403,
+      });
+      return;
+    }
+
+    if (!urlDoc) {
+      // Check negative cache
+      const isNegative = await isNegativeCached(shortCode);
+
+      if (isNegative) {
+        res.status(410).json({
+          success: false,
+          error: 'This short URL no longer exists',
+          statusCode: 410,
+        });
+        return;
+      }
+
+      res.status(404).json({
+        success: false,
+        error: 'Short URL not found',
+        statusCode: 404,
+      });
+      return;
+    }
+
     // Build analytics response
     const stats = {
       shortCode: urlDoc.shortCode,
@@ -475,6 +528,29 @@ export const deleteUrl = async (req: Request, res: Response, next: NextFunction)
         success: false,
         error: 'Short code is required',
         statusCode: 400,
+      });
+      return;
+    }
+
+    // Find URL first to check ownership
+    const urlDoc = await Url.findOne({ shortCode });
+    if (!urlDoc) {
+      res.status(404).json({
+        success: false,
+        error: 'Short URL not found',
+        statusCode: 404,
+      });
+      return;
+    }
+
+    // Check user ownership before deleting.
+    // Known limitation: anonymous URLs (userId === null) can be deleted by anyone who knows the shortCode.
+    const requestUserId = (req as any).user?.id;
+    if (urlDoc.userId && urlDoc.userId !== requestUserId) {
+      res.status(403).json({
+        success: false,
+        error: 'Not authorized to delete this URL',
+        statusCode: 403,
       });
       return;
     }
