@@ -38,18 +38,74 @@ const isShortCodeDuplicateError = (error: unknown): boolean => {
 export const createUrl = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     // Validate request body using Zod
+    console.error('DEBUG: req.body =', JSON.stringify(req.body));
     const result = createUrlSchema.safeParse(req.body);
 
     if (!result.success) {
+      console.error('DEBUG: Zod error =', JSON.stringify(result.error.issues));
+      // Map Zod error messages to user-friendly messages
+      // Find the primary issue for each field and return a single message
+      const errorMessages: string[] = [];
+
+      for (const issue of result.error.issues) {
+        const path = issue.path.join('.');
+
+        if (path.includes('originalUrl')) {
+          // Only add one message per field; prioritize in order:
+          // 1. Type/size issues → "Original URL is required"
+          // 2. Format validation → "Invalid URL format"
+          // 3. Scheme validation → "Only http:// and https:// URLs are allowed"
+          // Skip if we already added a message for this field
+          if (errorMessages.some((m) => m.startsWith('Original URL') || m.startsWith('Invalid URL') || m.startsWith('Only http'))) {
+            continue;
+          }
+
+          if (issue.code === 'invalid_type' || issue.code === 'too_small' || issue.code === 'too_big') {
+            errorMessages.push('Original URL is required');
+          } else if (issue.message === 'Must be a valid URL') {
+            errorMessages.push('Invalid URL format');
+          } else if (issue.message.includes('Only http')) {
+            errorMessages.push('Only http:// and https:// URLs are allowed');
+          } else {
+            // Only add if we haven't added a message for this field yet
+            if (!errorMessages.some((m) => path.includes('originalUrl'))) {
+              errorMessages.push(issue.message);
+            }
+          }
+        } else if (path.includes('customAlias')) {
+          // Only add one message per field
+          if (errorMessages.some((m) => m.startsWith('Custom alias'))) {
+            continue;
+          }
+
+          if (issue.message.includes('alphanumeric')) {
+            errorMessages.push('Custom alias must be alphanumeric');
+          } else if (issue.message.includes('too long')) {
+            errorMessages.push('Custom alias too long (max 32 characters)');
+          } else {
+            errorMessages.push(issue.message);
+          }
+        } else {
+          errorMessages.push(issue.message);
+        }
+      }
+
       res.status(400).json({
         success: false,
-        error: result.error.issues.map((issue) => issue.message).join(', '),
+        error: errorMessages.join(', '),
         statusCode: 400,
       });
       return;
     }
 
-    const { originalUrl, customAlias, expiresAt } = result.data;
+    const originalUrl = result.data.originalUrl;
+    const customAlias = result.data.customAlias;
+    const expiresAt = result.data.expiresAt;
+
+    console.error('DEBUG: originalUrl =', JSON.stringify(originalUrl));
+    console.error('DEBUG: !originalUrl check =', !originalUrl, 'type:', typeof originalUrl);
+
+    console.error('DEBUG: About to send 400, originalUrl =', originalUrl, 'type:', typeof originalUrl, 'falsy:', !originalUrl);
 
     if (!originalUrl) {
       res.status(400).json({
@@ -61,8 +117,10 @@ export const createUrl = async (req: Request, res: Response, next: NextFunction)
     }
 
     // Validate URL scheme - only http/https allowed
+    // Only check scheme if the URL is syntactically valid; invalid URLs get "Invalid URL format"
+    let parsedUrl: URL;
     try {
-      new URL(originalUrl);
+      parsedUrl = new URL(originalUrl);
     } catch {
       res.status(400).json({
         success: false,
@@ -72,7 +130,8 @@ export const createUrl = async (req: Request, res: Response, next: NextFunction)
       return;
     }
 
-    if (!originalUrl.startsWith('http://') && !originalUrl.startsWith('https://')) {
+    // If we get here, the URL is syntactically valid; now check the scheme
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
       res.status(400).json({
         success: false,
         error: 'Only http:// and https:// URLs are allowed',
@@ -215,7 +274,7 @@ export const createUrl = async (req: Request, res: Response, next: NextFunction)
       }
     }
 
-    res.json({
+    res.status(201).json({
       success: true,
       data: {
         id: urlDoc._id,
@@ -230,6 +289,7 @@ export const createUrl = async (req: Request, res: Response, next: NextFunction)
     });
   } catch (error: any) {
     logger.error({ error }, 'Error creating URL');
+    console.error('CATCH ERROR:', error.message, error.stack);
     res.status(500).json({
       success: false,
       error: 'Internal server error',
@@ -278,6 +338,8 @@ export const resolveShortUrl = async (req: Request, res: Response, next: NextFun
 
       if (redisUrl) {
         // Cache hit - log the click and redirect
+        // Use 302 (Found) instead of 301 (Moved Permanently) so browsers
+        // don't cache the redirect and bypass click analytics on every request
         const referrer = req.get('referrer') as string | string[] | undefined;
         const userAgent = req.get('user-agent') as string | string[] | undefined;
         // Handle string[] from req.get() by extracting first element
@@ -287,7 +349,7 @@ export const resolveShortUrl = async (req: Request, res: Response, next: NextFun
         await pushClickEvent(shortCode, referrerStr, uaStr, req.ip || undefined);
 
         // Redirect
-        res.redirect(301, redisUrl);
+        res.redirect(302, redisUrl);
         return;
       }
 
@@ -364,7 +426,7 @@ export const resolveShortUrl = async (req: Request, res: Response, next: NextFun
     await pushClickEvent(shortCode, referrerStr, uaStr, req.ip || undefined);
 
     // Redirect
-    res.redirect(301, urlDoc.originalUrl);
+    res.redirect(302, urlDoc.originalUrl);
     return;
   } catch (error: any) {
     logger.error({ error }, 'Error resolving short URL');

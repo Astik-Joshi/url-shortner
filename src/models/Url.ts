@@ -28,7 +28,8 @@ const urlSchema = new mongoose.Schema({
   },
   expiresAt: {
     type: Date,
-    default: null
+    default: null,
+    index: true
   },
   clickCount: {
     type: Number,

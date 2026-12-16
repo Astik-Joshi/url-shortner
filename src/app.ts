@@ -7,7 +7,7 @@ import pino from 'pino';
 import routes from './routes';
 import { resolveShortUrl } from './controllers/url.controller';
 import { redirectRateLimiter } from './middleware/rate-limit.middleware';
-import { authenticate } from './middleware/auth.middleware';
+import { authenticate, optionalAuth } from './middleware/auth.middleware';
 import { env } from './config/env';
 import { getRedis, resetRange } from './services/redis.service';
 
@@ -58,7 +58,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 });
 
 // API routes (mounted at /api/v1 with optional JWT parsing)
-app.use('/api/v1', authenticate, routes);
+app.use('/api/v1', optionalAuth, routes);
 
 // Health check endpoint
 app.get('/health', (req: Request, res: Response) => {

@@ -23,19 +23,19 @@ const router = Router();
 // NOTE: this router is mounted at /api/v1 in app.ts, so paths are relative
 
 // GET /urls - list recent short URLs (rate limited, optional auth)
-router.get('/urls', apiRateLimiter, authenticate, listUrls);
+router.get('/urls', apiRateLimiter, optionalAuth, listUrls);
 
 // POST /urls - create a short URL (rate limited, optional auth)
-router.post('/urls', createUrlRateLimiter, authenticate, createUrl);
+router.post('/urls', createUrlRateLimiter, optionalAuth, createUrl);
 
 // GET /urls/:shortCode/stats - click analytics (rate limited, optional auth)
-router.get('/urls/:shortCode/stats', apiRateLimiter, authenticate, getStats);
+router.get('/urls/:shortCode/stats', apiRateLimiter, optionalAuth, getStats);
 
 // DELETE /urls/:shortCode - delete a URL (rate limited, optional auth)
-router.delete('/urls/:shortCode', apiRateLimiter, authenticate, deleteUrl);
+router.delete('/urls/:shortCode', apiRateLimiter, optionalAuth, deleteUrl);
 
 // GET /:shortCode - redirect to original URL (rate limited, optional auth)
 // Must be registered last so it doesn't shadow /urls/* routes
-router.get('/:shortCode', redirectRateLimiter, authenticate, resolveShortUrl);
+router.get('/:shortCode', redirectRateLimiter, optionalAuth, resolveShortUrl);
 
 export default router;

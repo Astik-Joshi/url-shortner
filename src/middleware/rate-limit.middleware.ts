@@ -1,4 +1,4 @@
-// Rate limiting middleware - sliding window algorithm
+// Rate limiting middleware - fixed window algorithm
 import { Request, Response, NextFunction } from 'express';
 import { rateLimit } from 'express-rate-limit';
 

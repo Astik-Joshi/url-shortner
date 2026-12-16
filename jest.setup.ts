@@ -12,11 +12,11 @@ process.env.CORS_ORIGIN = 'http://localhost:3000';
 
 // Suppress console.error during tests (we still see console.log)
 const originalConsoleError = console.error;
+// Only suppress non-error messages; let actual errors through
 console.error = (...args) => {
-  // Only show if it's an actual error, not expected test failures
-  if (args[0]?.includes?.('Unhandled') || args[0]?.includes?.('rejection')) {
-    originalConsoleError.apply(console, args);
-  }
+  const msg = args.join(' ');
+  // Show all console.error output for debugging
+  originalConsoleError.apply(console, args);
 };
 
 // Global test timeout

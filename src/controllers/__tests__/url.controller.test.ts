@@ -400,9 +400,18 @@ it('should return 400 for missing short code', async () => {
     });
 
     it('should return 500 when database throws during delete', async () => {
+      // First create a URL with the short code so findOne succeeds
+      // and we proceed to the findOneAndDelete call that's being spied on
+      const createRes = await request(app)
+        .post('/api/v1/urls')
+        .send({ originalUrl: 'https://example.com/test-delete' })
+        .expect(201);
+
+      const shortCode = createRes.body.data.shortCode;
+
       const spy = jest.spyOn(Url, 'findOneAndDelete').mockRejectedValueOnce(new Error('DB down'));
 
-      const mockReq = { params: { shortCode: 'somecode' } } as unknown as Request;
+      const mockReq = { params: { shortCode } } as unknown as Request;
       const mockRes = {
         status: jest.fn().mockReturnThis(),
         json: jest.fn(),
