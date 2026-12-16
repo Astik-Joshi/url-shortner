@@ -215,14 +215,27 @@ export const setClickTtl = async (shortCode: string, ttlSeconds: number): Promis
 
 /**
  * Cache-negative lookup briefly to prevent cache-penetration attacks
- * Stores a brief marker that this short code doesn't exist
+ * Stores a brief marker with a reason string that this short code doesn't exist
  *
  * @param shortCode - The short URL code
  * @param ttlSeconds - TTL in seconds (default 300 = 5 minutes)
  */
 export const cacheNegativeLookup = async (shortCode: string, ttlSeconds: number = 300): Promise<void> => {
   const r = getRedis();
-  await r.set(`url-shortner:negative:${shortCode}`, '1', 'EX', ttlSeconds);
+  await r.set(`url-shortner:negative:${shortCode}`, 'notfound', 'EX', ttlSeconds);
+};
+
+/**
+ * Check if a short code has been recently looked up negatively
+ * Returns the reason string or null if not negatively cached
+ *
+ * @param shortCode - The short URL code
+ * @returns {Promise<string | null>} The reason string ('notfound') or null
+ */
+export const getNegativeCacheReason = async (shortCode: string): Promise<string | null> => {
+  const r = getRedis();
+  const reason = await r.get(`url-shortner:negative:${shortCode}`);
+  return reason || null;
 };
 
 /**

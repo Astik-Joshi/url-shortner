@@ -8,7 +8,7 @@ A production-oriented URL shortener built with **Node.js, Express 5, TypeScript,
 
 ```mermaid
 flowchart LR
-  Client["Client / Browser"] --> FE["Next.js 14 Frontend (:3001)\n/api/* rewrite proxy"]
+  Client["Client / Browser"] --> FE["Next.js 14 Frontend (:3005)\n/api/* rewrite proxy"]
   Client -->|GET /:shortCode| API["Express 5 API (:3000)\napp-1 / app-2 / app-3"]
   FE --> API
   API -->|Cache-aside / Neg-cache / IDs / Stream| Redis["Redis 7\n(256MB allkeys-lru)"]
@@ -126,7 +126,7 @@ Assuming **100M new URLs/month** (~38 writes/sec) and a **100:1 read-to-write ra
    MONGODB_URI=mongodb://localhost:27017/url-shortner
    REDIS_URL=redis://localhost:6379
    JWT_SECRET=<your-jwt-secret>
-   CORS_ORIGIN=http://localhost:3001,http://localhost:3000
+   CORS_ORIGIN=http://localhost:3005,http://localhost:3000
    ```
 2. **Start Redis** (and MongoDB if not running locally):
    ```bash

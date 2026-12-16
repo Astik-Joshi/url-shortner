@@ -246,12 +246,12 @@ describe('Redis Service', () => {
   describe('cacheNegativeLookup', () => {
     it('sets negative cache with default 5min TTL', async () => {
       await cacheNegativeLookup('nonexistent');
-      expect(mockRedis.set).toHaveBeenCalledWith('url-shortner:negative:nonexistent', '1', 'EX', 300);
+      expect(mockRedis.set).toHaveBeenCalledWith('url-shortner:negative:nonexistent', 'notfound', 'EX', 300);
     });
 
     it('sets negative cache with custom TTL', async () => {
       await cacheNegativeLookup('nonexistent', 600);
-      expect(mockRedis.set).toHaveBeenCalledWith('url-shortner:negative:nonexistent', '1', 'EX', 600);
+      expect(mockRedis.set).toHaveBeenCalledWith('url-shortner:negative:nonexistent', 'notfound', 'EX', 600);
     });
   });
 

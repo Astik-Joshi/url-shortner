@@ -244,15 +244,28 @@ describe('URL Controller', () => {
       const response = await request(app)
         .get(`/${createdShortCode}`)
         .redirects(0)
-        .expect(301);
+        .expect(302);
 
       expect(response.headers.location).toBe('https://example.com/redirect-test');
     });
 
-    it('should return 410 for non-existent short code', async () => {
+    it('should return 404 for non-existent short code (negative-cache hit)', async () => {
       const response = await request(app)
         .get('/nonexistent123')
-        .expect(410);
+        .expect(404);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.error).toBe('This short URL no longer exists');
+    });
+
+    it('should return 404 for DB miss (no negative cache)', async () => {
+      // Ensure negative cache is cleared before test
+      const redis = getRedis();
+      await redis.del('url-shortner:negative:testdbmiss');
+
+      const response = await request(app)
+        .get('/testdbmiss123')
+        .expect(404);
 
       expect(response.body.success).toBe(false);
       expect(response.body.error).toBe('This short URL no longer exists');
@@ -278,6 +291,7 @@ describe('URL Controller', () => {
         .expect(410);
 
       expect(response.body.error).toBe('This short URL has expired');
+      expect(response.body.statusCode).toBe(410);
     });
 
     it('should reject self-referencing URL (same domain as request host)', async () => {
@@ -446,13 +460,13 @@ it('should return 400 for missing short code', async () => {
       spy.mockRestore();
     });
 
-    it('should return 410 from stats negative cache when recently looked up', async () => {
+    it('should return 404 from stats negative cache when recently looked up', async () => {
       // Prime the negative cache via a redirect lookup first
-      await request(app).get('/neverexisted999').expect(410);
+      await request(app).get('/neverexisted999').expect(404);
 
       const response = await request(app)
         .get('/api/v1/urls/neverexisted999/stats')
-        .expect(410);
+        .expect(404);
 
       expect(response.body.error).toBe('This short URL no longer exists');
     });

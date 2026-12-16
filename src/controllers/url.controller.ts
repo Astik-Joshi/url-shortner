@@ -8,6 +8,7 @@ import {
   incrementClickCounter,
   cacheNegativeLookup,
   isNegativeCached,
+  getNegativeCacheReason,
   pushClickEvent,
 } from '../services/redis.service';
 import { env } from '../config/env';
@@ -353,29 +354,33 @@ export const resolveShortUrl = async (req: Request, res: Response, next: NextFun
         return;
       }
 
-      if (await isNegativeCached(shortCode)) {
-        res.status(410).json({
+      // Codes that were never in the system or were deleted return 404 by design;
+      // 410 (Gone) is only for expired links with retry-after: 300.
+      const negReason = await getNegativeCacheReason(shortCode);
+      if (negReason === 'notfound') {
+        // Negative cache hit with "notfound" reason → 404, no retry-after
+        res.status(404).json({
           success: false,
           error: 'This short URL no longer exists',
-          statusCode: 410,
-          'retry-after': 300,
+          statusCode: 404,
         });
         return;
       }
+      // If negReason is null or something else, continue to MongoDB fallback
     }
 
     // MongoDB fallback
     urlDoc = await Url.findOne({ shortCode });
 
     if (!urlDoc) {
-      // Code doesn't exist - cache negative lookup to prevent cache-penetration
+      // Code doesn't exist in MongoDB - cache negative lookup with "notfound" reason
       await cacheNegativeLookup(shortCode);
 
-      res.status(410).json({
+      // MongoDB miss → 404, no retry-after
+      res.status(404).json({
         success: false,
         error: 'This short URL no longer exists',
-        statusCode: 410,
-        'retry-after': 300,
+        statusCode: 404,
       });
       return;
     }
@@ -392,18 +397,17 @@ export const resolveShortUrl = async (req: Request, res: Response, next: NextFun
       // Optionally delete the expired document
       await Url.findOneAndDelete({ shortCode });
 
+      // Expired → 410 with retry-after
       res.status(410).json({
         success: false,
         error: 'This short URL has expired',
         statusCode: 410,
+        'retry-after': 300,
       });
       return;
     }
 
-    // Negative cache check: only short-circuit if URL truly doesn't exist
-    // (already handled above). If we reach here, the URL exists and is not expired.
-
-    // Cache the URL in Redis for future requests
+    // URL exists and is not expired - cache it in Redis for future requests
     if (redisClient) {
       await redisClient.set(`${CACHE_URL_PREFIX}${shortCode}`, urlDoc.originalUrl);
       // Set TTL matching the MongoDB expiresAt or a reasonable default
@@ -459,18 +463,20 @@ export const getStats = async (req: Request, res: Response, next: NextFunction):
     const urlDoc = await Url.findOne({ shortCode });
 
     if (!urlDoc) {
-      // Check negative cache
-      const isNegative = await isNegativeCached(shortCode);
+      // Check negative cache - differentiate between negative-cache hit (404) and other states
+      const negReason = await getNegativeCacheReason(shortCode);
 
-      if (isNegative) {
-        res.status(410).json({
+      if (negReason === 'notfound') {
+        // Negative cache hit → 404, no retry-after
+        res.status(404).json({
           success: false,
           error: 'This short URL no longer exists',
-          statusCode: 410,
+          statusCode: 404,
         });
         return;
       }
 
+      // No negative cache entry and not in DB → 404
       res.status(404).json({
         success: false,
         error: 'Short URL not found',
@@ -492,18 +498,20 @@ export const getStats = async (req: Request, res: Response, next: NextFunction):
     }
 
     if (!urlDoc) {
-      // Check negative cache
-      const isNegative = await isNegativeCached(shortCode);
+      // Check negative cache - differentiate between negative-cache hit (404) and other states
+      const negReason = await getNegativeCacheReason(shortCode);
 
-      if (isNegative) {
-        res.status(410).json({
+      if (negReason === 'notfound') {
+        // Negative cache hit → 404, no retry-after
+        res.status(404).json({
           success: false,
           error: 'This short URL no longer exists',
-          statusCode: 410,
+          statusCode: 404,
         });
         return;
       }
 
+      // No negative cache entry and not in DB → 404
       res.status(404).json({
         success: false,
         error: 'Short URL not found',
