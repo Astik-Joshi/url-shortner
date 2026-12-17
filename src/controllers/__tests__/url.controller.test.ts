@@ -307,6 +307,43 @@ describe('URL Controller', () => {
     });
   });
 
+  // Test A: Create URL with customAlias "promo" - assert redis del was called
+  it('should create URL with custom alias promo and assert negative cache del', async () => {
+    const response = await request(app)
+      .post('/api/v1/urls')
+      .send({ originalUrl: 'https://example.com/promo', customAlias: 'promo' })
+      .expect(201);
+
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.shortCode).toBe('promo');
+    expect(response.body.data.customAlias).toBe('promo');
+    // Assert that redis.del was called with "url-shortner:negative:promo"
+    expect(del).toHaveBeenCalledWith('url-shortner:negative:promo');
+  });
+
+  // Test B: Lookup with negative cache - 404 with no retry-after
+  it('should return 404 for alias promo when not found and no retry-after header', async () => {
+    // Reset all mocks so state doesn't leak between tests
+    jest.clearAllMocks();
+
+    // Configure mocks for this test scenario
+    // Cache get returns null (code not in Redis cache)
+    (getRedis().get as jest.Mock).mockResolvedValue(null);
+    // getNegativeCacheReason returns "notfound"
+    (getNegativeCacheReason as jest.Mock).mockResolvedValue('notfound');
+    // Url.findOne returns null (no DB record)
+    Url.findOne.mockResolvedValueOnce(null);
+
+    // First lookup: should return 404 due to negative cache
+    const response = await request(app).get('/promo').expect(404);
+
+    expect(response.body.success).toBe(false);
+    expect(response.body.error).toBe('This short URL no longer exists');
+    // Assert no retry-after header
+    expect(response.headers['retry-after']).toBeUndefined();
+  });
+});
+
   describe('GET /api/v1/urls/:shortCode/stats - Get Stats', () => {
     let createdShortCode: string;
 
