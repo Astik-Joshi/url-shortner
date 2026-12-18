@@ -8,7 +8,6 @@ import {
   Check,
   Copy,
   ExternalLink,
-  Globe,
   Monitor,
   MousePointerClick,
 } from 'lucide-react';
@@ -249,11 +248,8 @@ export default function StatsPage({
 
           <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
             <div className="flex items-center justify-between text-xs text-[var(--muted)] mb-2">
-              <span>Top Device / Country</span>
-              <div className="flex gap-1.5 text-[var(--accent)]">
-                <Monitor className="h-4 w-4" />
-                <Globe className="h-4 w-4" />
-              </div>
+              <span>Top Device</span>
+              <Monitor className="h-4 w-4 text-[var(--accent)]" />
             </div>
             <p className="text-lg font-semibold text-white capitalize">
               {Object.entries(data.devices || {}).sort((a, b) => b[1] - a[1])[0]?.[0] ||
@@ -270,11 +266,6 @@ export default function StatsPage({
             emptyText="No daily click data recorded yet."
           />
           <BreakdownCard
-            title="Top Referrers"
-            entries={data.referrers}
-            emptyText="No referrer data recorded yet."
-          />
-          <BreakdownCard
             title="Devices"
             entries={data.devices}
             emptyText="No device data recorded yet."
@@ -283,11 +274,6 @@ export default function StatsPage({
             title="Browsers"
             entries={data.browsers}
             emptyText="No browser data recorded yet."
-          />
-          <BreakdownCard
-            title="Countries"
-            entries={data.countries}
-            emptyText="No country data recorded yet."
           />
         </div>
       </div>
