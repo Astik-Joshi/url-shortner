@@ -11,7 +11,7 @@ import {
   Monitor,
   MousePointerClick,
 } from 'lucide-react';
-import { getShortRedirectUrl, getStats, UrlStats } from '@/lib/api';
+import { getShortRedirectUrl, getStats, UrlStats } from '../../../lib/api';
 
 function BreakdownCard({
   title,

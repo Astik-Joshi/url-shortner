@@ -8,8 +8,8 @@ import {
   loadSavedUrls,
   saveSavedUrls,
   UrlItem,
-} from '@/lib/api';
-import { CreateForm, EmptyState, UrlCard } from '@/components/urls/urls';
+} from '../../lib/api';
+import { CreateForm, EmptyState, UrlCard } from '../../components/urls/urls';
 
 export default function DashboardPage() {
   const [urls, setUrls] = useState<UrlItem[]>([]);

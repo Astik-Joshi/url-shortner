@@ -12,7 +12,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { deleteUrl, getShortRedirectUrl, UrlItem } from '@/lib/api';
+import { deleteUrl, getShortRedirectUrl, UrlItem } from '../../lib/api';
 
 interface UrlCardProps {
   stats: UrlItem;
