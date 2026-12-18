@@ -16,7 +16,7 @@ import { deleteUrl, getShortRedirectUrl, UrlItem } from '../../lib/api';
 
 interface UrlCardProps {
   stats: UrlItem;
-  onDeleted: (shortCode: string) => void;
+  onDeleted: (_shortCode: string) => void;
 }
 
 export function UrlCard({ stats, onDeleted }: UrlCardProps) {
@@ -206,9 +206,9 @@ export function UrlCard({ stats, onDeleted }: UrlCardProps) {
 
 interface CreateFormProps {
   onCreate: (
-    originalUrl: string,
-    customAlias?: string,
-    expiresAt?: string
+    _originalUrl: string,
+    _customAlias?: string,
+    _expiresAt?: string
   ) => Promise<UrlItem>;
 }
 
